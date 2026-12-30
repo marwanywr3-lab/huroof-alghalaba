@@ -125,7 +125,7 @@ function freshGame(settings) {
     boardSize: settings.boardSize,
     letters: [],
     owners: [],
-    turn: null, // {cell, letter, question, qid, answering, deadline}
+    turn: null, // {cell, letter, question, qid}
     lastResult: null, // {type:'correct'|'wrong'|'roundWin'|'matchWin', team, cell, at, seq}
     winPath: [],
     roundWinner: null,
@@ -145,7 +145,7 @@ function newBoard(game) {
 
 function freshRoom(code, hostTokenHash) {
   const now = Date.now();
-  const settings = { boardSize: 5, rounds: 3, timerSec: 10, showQ: false, difficulty: "mixed" };
+  const settings = { boardSize: 5, rounds: 3, showQ: false, difficulty: "mixed" };
   return {
     code, hostTokenHash, createdAt: now, updatedAt: now, closed: false, version: 1,
     settings,
@@ -253,7 +253,6 @@ export class HuroofRoom {
         const s = body.settings || {};
         if ([4, 5, 6].includes(s.boardSize)) { r.settings.boardSize = s.boardSize; if (g.phase === "lobby") g.boardSize = s.boardSize; }
         if ([1, 3, 5].includes(s.rounds)) r.settings.rounds = s.rounds;
-        if (Number.isFinite(s.timerSec)) r.settings.timerSec = Math.min(60, Math.max(3, Math.round(s.timerSec)));
         if (typeof s.showQ === "boolean") r.settings.showQ = s.showQ && this.displayCount() > 0; // unavailable without a big screen
         if (["easy", "mixed", "hard"].includes(s.difficulty)) r.settings.difficulty = s.difficulty;
         break;
@@ -281,7 +280,6 @@ export class HuroofRoom {
         g.turn = {
           cell, letter: g.letters[cell],
           question: cleanText(body.question, 300), qid,
-          answering: null, deadline: null,
         };
         break;
       }
@@ -291,24 +289,12 @@ export class HuroofRoom {
         if (qid && !g.usedQids.includes(qid)) g.usedQids.push(qid);
         g.turn.question = cleanText(body.question, 300);
         g.turn.qid = qid;
-        g.turn.answering = null; g.turn.deadline = null;
         break;
       }
-      case "setAnswering": {
-        if (!g.turn) fail("no turn");
-        g.turn.answering = body.team === "B" ? "B" : body.team === "A" ? "A" : null;
-        break;
-      }
-      case "startTimer": {
-        if (!g.turn) fail("no turn");
-        g.turn.deadline = Date.now() + r.settings.timerSec * 1000;
-        break;
-      }
-      case "stopTimer": if (g.turn) g.turn.deadline = null; break;
       case "judge": {
         if (!g.turn) fail("no turn");
-        const team = body.team === "B" ? "B" : body.team === "A" ? "A" : g.turn.answering;
-        if (body.correct && !team) fail("choose the answering team");
+        const team = body.team === "B" ? "B" : body.team === "A" ? "A" : null;
+        if (body.correct && !team) fail("choose the team that answered");
         this.snapshot();
         const cell = g.turn.cell;
         if (body.correct) {
@@ -333,8 +319,7 @@ export class HuroofRoom {
         } else {
           // wrong: cell stays open; host may retry, swap question, or skip
           g.lastResult = { type: "wrong", team: team || null, cell, at: Date.now(), seq: ++g.seq };
-          g.turn.answering = null; g.turn.deadline = null;
-        }
+          }
         break;
       }
       case "skipCell": g.turn = null; break;
