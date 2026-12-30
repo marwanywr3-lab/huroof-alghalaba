@@ -136,7 +136,7 @@ function freshGame(settings) {
 }
 function newBoard(game) {
   const n = game.boardSize;
-  game.letters = shuffle(LETTERS).slice(0, n * n);
+  game.letters = []; while (game.letters.length < n * n) game.letters.push(...shuffle(LETTERS)); game.letters = game.letters.slice(0, n * n);
   game.owners = Array(n * n).fill(null);
   game.turn = null;
   game.winPath = [];
