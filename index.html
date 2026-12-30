@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>حروف الغلابة</title>
 <meta name="description" content="لعبة خلية الحروف للمجلس: فريقان، لوحة سداسية، غرف بالجوال وشاشة كبيرة اختيارية.">
-<meta name="theme-color" content="#F2C14E">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#FFBE0B">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -180,10 +181,8 @@ details.how summary{font-family:"Cairo",sans-serif;font-weight:900;font-size:19p
 details.how li{margin:8px 0;line-height:1.8}
 
 /* ---------- start / room menu overlay ---------- */
-.menu-overlay{position:fixed;inset:0;z-index:85;overflow:auto;display:flex;align-items:center;justify-content:center;padding:18px;background:var(--mustard) url("assets/bg.webp") center/cover no-repeat fixed;animation:overlayIn .3s ease both}
-.menu-overlay .pattern{position:absolute;inset:-22%;transform:rotate(-12deg);opacity:.7;pointer-events:none}
-.menu-overlay .phex{position:absolute;width:120px;height:138px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);display:flex;align-items:center;justify-content:center;font-family:"Cairo",sans-serif;font-weight:900;font-size:52px}
-.menu-card{position:relative;z-index:2;width:min(760px,100%);max-height:94dvh;overflow:auto;background:var(--card);border:var(--border);border-radius:26px;box-shadow:7px 7px 0 var(--ink);padding:26px}
+.menu-overlay{position:fixed;inset:0;z-index:60;background:rgba(25,25,34,.22);display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto}
+.menu-overlay .menu-card{position:relative;z-index:2;width:min(760px,100%);max-height:94dvh;overflow:auto;background:var(--card);border:var(--border);border-radius:26px;box-shadow:7px 7px 0 var(--ink);padding:26px}
 .menu-card h2{font-size:clamp(34px,6vw,52px);margin:4px 0 14px;text-align:center}
 .menu-close{position:absolute;top:14px;inset-inline-end:14px;width:44px;height:44px;border-radius:14px}
 .menu-choices{display:grid;gap:14px}
@@ -202,14 +201,7 @@ details.how li{margin:8px 0;line-height:1.8}
 .overlay.out{animation:overlayOut .4s ease both}
 @keyframes overlayIn{from{opacity:0}to{opacity:1}}
 @keyframes overlayOut{to{opacity:0;visibility:hidden}}
-.overlay .pattern{position:absolute;inset:-22%;transform:rotate(-12deg);opacity:.7;pointer-events:none}
-.overlay .phex{
-  position:absolute;width:120px;height:138px;
-  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
-  display:flex;align-items:center;justify-content:center;
-  font-family:"Cairo",sans-serif;font-weight:900;font-size:52px;
-}
-.overlay .stage{position:relative;z-index:2;text-align:center;padding:20px;width:100%}
+.overlay .overlay .stage{position:relative;z-index:2;text-align:center;padding:20px;width:100%}
 .overlay .logo{width:clamp(330px,72vw,660px)}
 .logo-anim{animation:logoIn .8s cubic-bezier(.2,1.6,.35,1) both}
 @keyframes logoIn{0%{transform:scale(.4) rotate(-7deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
@@ -577,18 +569,6 @@ function shuffle(a){ a=[...a]; for(let i=a.length-1;i>0;i--){ const j=Math.floor
 
 /* ---------- logo + overlays ---------- */
 function logoHTML(cls=""){ return `<div class="logo ${cls}"><img src="assets/logo.webp" alt="حروف الغلابة"></div>`; }
-function patternHTML(){
-  let cells = "";
-  const cols = ["rgba(252,252,250,.85)","rgba(35,36,43,.16)","rgba(252,252,250,.55)"];
-  let k = 0;
-  for(let r=0;r<9;r++) for(let c=0;c<12;c++){
-    const x = c*150 + (r%2 ? 75 : 0), y = r*104;
-    const letter = LETTERS[(k*7+r*3+c) % LETTERS.length];
-    cells += `<div class="phex" style="left:${x}px;top:${y}px;background:${cols[k%3]};color:rgba(35,36,43,.5)">${letter}</div>`;
-    k++;
-  }
-  return `<div class="pattern">${cells}</div>`;
-}
 function confettiHTML(){
   const colors = ["#15917B","#F0654A","#F2C14E","#FCFCFA"];
   let out = "";
@@ -906,7 +886,7 @@ function renderHome(){
 }
 /* ---------- start menu / room-ready menu ---------- */
 function menuShell(inner){
-  $("#menu-root").innerHTML = `<div class="menu-overlay" id="menuOv">${patternHTML()}
+  $("#menu-root").innerHTML = `<div class="menu-overlay" id="menuOv">
     <div class="menu-card">
       <button class="icon-btn menu-close" onclick="App.closeMenu()" aria-label="إغلاق">✕</button>
       ${inner}
@@ -1223,7 +1203,7 @@ const SG = {
   state(){ return { settings:this.settings, teams:this.teams, players:[], game:this.game, displays:1 }; },
   newBoard(){
     const g = this.game, n = g.boardSize;
-    g.letters = shuffle(LETTERS).slice(0, n*n);
+    g.letters = []; while(g.letters.length < n*n) g.letters.push(...shuffle(LETTERS)); g.letters = g.letters.slice(0, n*n);
     g.owners = Array(n*n).fill(null);
     g.turn = null; g.winPath = []; g.roundWinner = null; this.currentQ = null;
   },
