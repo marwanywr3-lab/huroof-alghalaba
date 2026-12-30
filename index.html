@@ -30,8 +30,8 @@ body{
   background:var(--bg); color:var(--ink);
   font-family:"Rubik","Segoe UI",Tahoma,Arial,sans-serif;
   min-height:100dvh;
-  background-image:radial-gradient(circle, rgba(35,36,43,.16) 1.4px, transparent 1.5px);
-  background-size:22px 22px;
+  background-image:url("assets/bg.webp");
+  background-size:cover;background-position:center;background-attachment:fixed;background-repeat:no-repeat;
 }
 h1,h2,.chunky{font-family:"Zafran","Cairo","Rubik","Segoe UI",Tahoma,sans-serif;font-weight:400}
 h3{font-family:"Cairo","Rubik","Segoe UI",Tahoma,sans-serif}
@@ -183,7 +183,7 @@ details.how summary{font-family:"Cairo",sans-serif;font-weight:900;font-size:19p
 details.how li{margin:8px 0;line-height:1.8}
 
 /* ---------- start / room menu overlay ---------- */
-.menu-overlay{position:fixed;inset:0;z-index:85;overflow:auto;display:flex;align-items:center;justify-content:center;padding:18px;background:var(--mustard);background-image:radial-gradient(circle, rgba(35,36,43,.16) 1.4px, transparent 1.5px);background-size:22px 22px;animation:overlayIn .3s ease both}
+.menu-overlay{position:fixed;inset:0;z-index:85;overflow:auto;display:flex;align-items:center;justify-content:center;padding:18px;background:var(--mustard) url("assets/bg.webp") center/cover no-repeat fixed;animation:overlayIn .3s ease both}
 .menu-overlay .pattern{position:absolute;inset:-22%;transform:rotate(-12deg);opacity:.7;pointer-events:none}
 .menu-overlay .phex{position:absolute;width:120px;height:138px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);display:flex;align-items:center;justify-content:center;font-family:"Cairo",sans-serif;font-weight:900;font-size:52px}
 .menu-card{position:relative;z-index:2;width:min(760px,100%);max-height:94dvh;overflow:auto;background:var(--card);border:var(--border);border-radius:26px;box-shadow:7px 7px 0 var(--ink);padding:26px}
@@ -605,7 +605,7 @@ let overlayTimers = [];
 function showOverlay(html, bg, autoMs=3400){
   overlayTimers.forEach(clearTimeout); overlayTimers = [];
   const root = $("#overlay-root");
-  root.innerHTML = `<div class="overlay" id="ov" style="background:${bg}">${patternHTML()}${html}<div class="tap-hint">اضغط للمتابعة</div></div>`;
+  root.innerHTML = `<div class="overlay" id="ov" style="background-color:${bg};background-image:url(assets/bg.webp);background-size:cover;background-position:center;background-blend-mode:multiply">${html}<div class="tap-hint">اضغط للمتابعة</div></div>`;
   const ov = $("#ov");
   const close = ()=>{ if(!ov.isConnected) return; ov.classList.add("out"); setTimeout(()=>{ if(ov.isConnected) ov.remove(); }, 420); };
   ov.addEventListener("click", close);
