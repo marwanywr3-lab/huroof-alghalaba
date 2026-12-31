@@ -157,7 +157,20 @@ function freshRoom(code, hostTokenHash) {
 }
 
 export class HuroofRoom {
-  constructor(ctx, env) { this.ctx = ctx; this.env = env; this.room = null; }
+  constructor(ctx, env) {
+    this.ctx = ctx; this.env = env; this.room = null;
+    // Answer an exact {"type":"ping"} keepalive without waking the
+    // Durable Object. The current client does not send pings, so this is
+    // inert today and only future-proofs a keepalive; the
+    // webSocketMessage ping handler stays as a fallback.
+    try {
+      if (ctx.setWebSocketAutoResponse && typeof WebSocketRequestResponsePair !== "undefined") {
+        ctx.setWebSocketAutoResponse(
+          new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}'),
+        );
+      }
+    } catch {}
+  }
   async load() {
     if (!this.room) this.room = (await this.ctx.storage.get("room")) || null;
     return this.room;
