@@ -763,7 +763,7 @@ function roomLinks(code, hostToken){
 
 /* ---------- online connection ---------- */
 const Net = {
-  state: null, ws: null, pollTimer: null, lastSeq: null, role: MODE, clockOffset: 0,
+  state: null, ws: null, pollTimer: null, pollActive: false, pollSince: null, pollInFlight: false, lastSeq: null, role: MODE, clockOffset: 0,
   hostToken: params.get("host") || (ROOM ? store.get("host_"+ROOM) : null),
   player: ROOM ? store.get("player_"+ROOM) : null,
   headers(){
@@ -807,11 +807,38 @@ const Net = {
     this.ws.onclose = ()=>{ this.ws = null; this.startPolling(); setTimeout(()=>this.connectWS(), 3000); };
     this.ws.onerror = ()=>{ try{ this.ws.close(); }catch{} };
   },
-  startPolling(){
-    if(this.pollTimer) return;
-    this.pollTimer = setInterval(()=>this.fetchState().catch(()=>{}), 2500);
+  // Polling fallback while the WebSocket is down: 2.5s for the first
+  // 2 minutes of a disconnect, then 8s. No requests while the tab is
+  // hidden; resuming the tab polls immediately.
+  pollDelay(){
+    return Date.now() - (this.pollSince || Date.now()) < 120000 ? 2500 : 8000;
   },
-  stopPolling(){ clearInterval(this.pollTimer); this.pollTimer = null; },
+  async pollOnce(){
+    if(document.hidden || this.pollInFlight) return;
+    this.pollInFlight = true;
+    try{ await this.fetchState(); }catch{} finally{ this.pollInFlight = false; }
+  },
+  schedulePoll(delay){
+    clearTimeout(this.pollTimer);
+    this.pollTimer = setTimeout(async ()=>{
+      this.pollTimer = null;
+      if(!this.pollActive) return;
+      if(!document.hidden) await this.pollOnce();
+      if(this.pollActive) this.schedulePoll(document.hidden ? 5000 : this.pollDelay());
+    }, delay);
+  },
+  startPolling(){
+    if(this.pollActive) return;
+    this.pollActive = true;
+    if(!this.pollSince) this.pollSince = Date.now();
+    this.schedulePoll(this.pollDelay());
+  },
+  stopPolling(){
+    // Called on a successful WebSocket (re)connect: end polling and reset
+    // the fast window so the next disconnect starts fast again.
+    this.pollActive = false; this.pollSince = null;
+    clearTimeout(this.pollTimer); this.pollTimer = null;
+  },
   onState(state){
     if(state.serverNow) this.clockOffset = state.serverNow - Date.now();
     const prevSeq = this.lastSeq;
@@ -825,6 +852,14 @@ const Net = {
     render();
   },
 };
+document.addEventListener("visibilitychange", ()=>{
+  if(document.hidden || !Net.pollActive) return;
+  clearTimeout(Net.pollTimer); Net.pollTimer = null;
+  (async ()=>{
+    await Net.pollOnce();
+    if(Net.pollActive) Net.schedulePoll(Net.pollDelay());
+  })();
+});
 function handleResultEvent(lr, st, role){
   const teamName = lr.team ? st.teams[lr.team].name : "";
   if(lr.type === "correct"){ if(role !== "host") toast(`صح! الخلية لـ${teamName}`); }
