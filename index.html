@@ -764,6 +764,9 @@ function roomLinks(code, hostToken){
 /* ---------- online connection ---------- */
 const Net = {
   state: null, ws: null, pollTimer: null, pollActive: false, pollSince: null, pollInFlight: false, lastSeq: null, role: MODE, clockOffset: 0,
+  // cf-reconnect-guardrail: backoff 3/6/12/24/60s, hidden tab = no
+  // reconnect/polling, manual reconnect button after 10 min down.
+  reconnectTimer: null, wsAttempt: 0, wsDownSince: null, manualStop: false,
   hostToken: params.get("host") || (ROOM ? store.get("host_"+ROOM) : null),
   player: ROOM ? store.get("player_"+ROOM) : null,
   headers(){
@@ -788,7 +791,37 @@ const Net = {
     this.onState(data.state);
     return data.state;
   },
+  showReconnectBtn(show){
+    let b=document.getElementById("cfReconnectBtn");
+    if(!b){b=document.createElement("button");b.id="cfReconnectBtn";b.type="button";b.textContent="إعادة الاتصال";
+      b.style.cssText="display:none;position:fixed;bottom:22px;inset-inline-start:50%;transform:translateX(50%);z-index:9999;background:#FFBE0B;color:#111;border:3px solid #111;border-radius:14px;padding:12px 26px;font:inherit;font-weight:900;font-size:18px;box-shadow:4px 4px 0 #111;cursor:pointer";
+      b.onclick=()=>{this.manualStop=false;this.wsAttempt=0;this.wsDownSince=Date.now();this.pollSince=null;this.showReconnectBtn(false);this.connectWS();this.startPolling();};
+      document.body.appendChild(b);}
+    b.style.display=show?"block":"none";
+  },
+  stopForManual(){
+    if(this.manualStop) return; this.manualStop=true;
+    clearTimeout(this.reconnectTimer); this.reconnectTimer=null;
+    this.pollActive=false; clearTimeout(this.pollTimer); this.pollTimer=null;
+    this.showReconnectBtn(true);
+  },
+  scheduleReconnect(){
+    if(this.manualStop) return;
+    if(!this.wsDownSince) this.wsDownSince=Date.now();
+    if(Date.now()-this.wsDownSince>=600000){ this.stopForManual(); return; }
+    const backoff=[3000,6000,12000,24000,60000];
+    const delay=backoff[Math.min(this.wsAttempt,backoff.length-1)]; this.wsAttempt++;
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer=setTimeout(()=>{
+      this.reconnectTimer=null;
+      if(this.manualStop || (this.ws && this.ws.readyState<=1)) return;
+      if(Date.now()-(this.wsDownSince||Date.now())>=600000){ this.stopForManual(); return; }
+      if(document.hidden) return; // visibilitychange resumes immediately
+      this.connectWS();
+    }, delay);
+  },
   connectWS(){
+    if(this.manualStop) return;
     if(this.ws && this.ws.readyState <= 1) return;
     const u = new URL(API);
     u.protocol = u.protocol === "https:" ? "wss:" : "ws:";
@@ -799,12 +832,12 @@ const Net = {
       u.searchParams.set("playerId", this.player.id);
       u.searchParams.set("playerToken", this.player.token);
     }
-    try{ this.ws = new WebSocket(u.toString()); }catch{ this.startPolling(); return; }
+    try{ this.ws = new WebSocket(u.toString()); }catch{ this.startPolling(); this.scheduleReconnect(); return; }
     this.ws.onmessage = (ev)=>{
       try{ const d = JSON.parse(ev.data); if(d.type === "state") this.onState(d.state); }catch{}
     };
-    this.ws.onopen = ()=>{ this.stopPolling(); };
-    this.ws.onclose = ()=>{ this.ws = null; this.startPolling(); setTimeout(()=>this.connectWS(), 3000); };
+    this.ws.onopen = ()=>{ this.wsAttempt=0; this.wsDownSince=null; this.manualStop=false; this.showReconnectBtn(false); this.stopPolling(); };
+    this.ws.onclose = ()=>{ this.ws = null; if(this.manualStop) return; this.startPolling(); this.scheduleReconnect(); };
     this.ws.onerror = ()=>{ try{ this.ws.close(); }catch{} };
   },
   // Polling fallback while the WebSocket is down: 2.5s for the first
@@ -814,7 +847,8 @@ const Net = {
     return Date.now() - (this.pollSince || Date.now()) < 120000 ? 2500 : 8000;
   },
   async pollOnce(){
-    if(document.hidden || this.pollInFlight) return;
+    if(document.hidden || this.pollInFlight || this.manualStop) return;
+    if(this.wsDownSince && Date.now()-this.wsDownSince>=600000){ this.stopForManual(); return; }
     this.pollInFlight = true;
     try{ await this.fetchState(); }catch{} finally{ this.pollInFlight = false; }
   },
@@ -822,13 +856,14 @@ const Net = {
     clearTimeout(this.pollTimer);
     this.pollTimer = setTimeout(async ()=>{
       this.pollTimer = null;
-      if(!this.pollActive) return;
-      if(!document.hidden) await this.pollOnce();
-      if(this.pollActive) this.schedulePoll(document.hidden ? 5000 : this.pollDelay());
+      if(!this.pollActive || this.manualStop) return;
+      if(document.hidden) return; // visibilitychange resumes polling
+      await this.pollOnce();
+      if(this.pollActive && !this.manualStop) this.schedulePoll(this.pollDelay());
     }, delay);
   },
   startPolling(){
-    if(this.pollActive) return;
+    if(this.pollActive || this.manualStop) return;
     this.pollActive = true;
     if(!this.pollSince) this.pollSince = Date.now();
     this.schedulePoll(this.pollDelay());
@@ -853,11 +888,13 @@ const Net = {
   },
 };
 document.addEventListener("visibilitychange", ()=>{
-  if(document.hidden || !Net.pollActive) return;
+  if(document.hidden || Net.manualStop) return;
+  if(!Net.ws || Net.ws.readyState > 1){ clearTimeout(Net.reconnectTimer); Net.reconnectTimer=null; Net.connectWS(); }
+  if(!Net.pollActive) return;
   clearTimeout(Net.pollTimer); Net.pollTimer = null;
   (async ()=>{
     await Net.pollOnce();
-    if(Net.pollActive) Net.schedulePoll(Net.pollDelay());
+    if(Net.pollActive && !Net.manualStop) Net.schedulePoll(Net.pollDelay());
   })();
 });
 function handleResultEvent(lr, st, role){
